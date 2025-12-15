@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Red Runner – الركض الأحمر</title>
+    <style>
+        body {
+            margin: 0;
+            background: #f0f8ff;
+            font-family: Arial, sans-serif;
+            text-align: center;
+        }
+        h1 {
+            color: #d32f2f;
+            margin-top: 20px;
+        }
+        canvas {
+            display: block;
+            margin: 20px auto;
+            background: #e1f5fe;
+            border: 3px solid #0288d1;
+            border-radius: 10px;
+        }
+        #restartBtn {
+            display: none;
+            padding: 10px 20px;
+            font-size: 20px;
+            margin-top: 10px;
+            cursor: pointer;
+            background-color: #0288d1;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+<h1>Red Runner – الركض الأحمر</h1>
+<canvas id="gameCanvas" width="400" height="600"></canvas>
+<button id="restartBtn">إعادة المحاولة</button>
+
+<!-- أصوات اللعبة -->
+<audio id="bgMusic" loop>
+    <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg">
+</audio>
+<audio id="hitSound">
+    <source src="https://www.soundjay.com/button/beep-07.wav" type="audio/wav">
+</audio>
+<audio id="powerSound">
+    <source src="https://www.soundjay.com/button/button-3.wav" type="audio/wav">
+</audio>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const restartBtn = document.getElementById("restartBtn");
+const bgMusic = document.getElementById("bgMusic");
+const hitSound = document.getElementById("hitSound");
+const powerSound = document.getElementById("powerSound");
+
+let player = { x: 180, y: 500, width: 40, height: 40, color: "#e53935", speed: 5, invincible: false };
+let walls = [];
+let powerUps = [];
+let wallSpeed = 3;
+let wallFrequency = 1500; 
+let powerFrequency = 8000; // ظهور قدرة كل 8 ثواني
+let score = 0;
+let level = 1;
+let gameOver = false;
+
+// تشغيل الموسيقى
+bgMusic.volume = 0.3;
+bgMusic.play().catch(()=>{});
+
+// التحكم بالمربع الأحمر
+const keys = { ArrowLeft:false, ArrowRight:false, ArrowUp:false, ArrowDown:false };
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+// توليد الجدران
+function generateWall() {
+    if(gameOver) return;
+    const wallWidth = Math.random() * 100 + 50;
+    const wallX = Math.random() * (canvas.width - wallWidth);
+    walls.push({ x: wallX, y: -20, width: wallWidth, height: 20 });
+}
+let wallInterval = setInterval(generateWall, wallFrequency);
+
+// توليد القدرات
+function generatePowerUp() {
+    if(gameOver) return;
+    const types = ["speed", "shield"];
+    const type = types[Math.floor(Math.random() * types.length)];
+    const size = 20;
+    const x = Math.random() * (canvas.width - size);
+    const y = -20;
+    powerUps.push({x, y, size, type});
+}
+setInterval(generatePowerUp, powerFrequency);
+
+// كشف التصادم
+function checkCollision(a, b) {
+    return (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+    );
+}
+
+function checkPowerCollision(a, b) {
+    return (
+        a.x < b.x + b.size &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.size &&
+        a.y + a.height > b.y
+    );
+}
+
+// تحديث اللعبة
+function update() {
+    if(gameOver) return;
+
+    // تحريك اللاعب
+    if(keys.ArrowLeft && player.x > 0) player.x -= player.speed;
+    if(keys.ArrowRight && player.x + player.width < canvas.width) player.x += player.speed;
+    if(keys.ArrowUp && player.y > 0) player.y -= player.speed;
+    if(keys.ArrowDown && player.y + player.height < canvas.height) player.y += player.speed;
+
+    // تحريك الجدران
+    for(let i = walls.length-1; i>=0; i--) {
+        walls[i].y += wallSpeed;
+        if(!player.invincible && checkCollision(player, walls[i])) {
+            hitSound.currentTime = 0;
+            hitSound.play();
+            gameOver = true;
+            restartBtn.style.display = "inline-block";
+        }
+        if(walls[i].y > canvas.height) {
+            walls.splice(i, 1);
+            score++;
+            if(score % 10 === 0) { 
+                level++;
+                wallSpeed += 0.5;
+            }
+        }
+    }
+
+    // تحريك القدرات
+    for(let i = powerUps.length-1; i>=0; i--) {
+        powerUps[i].y += 2;
+        if(checkPowerCollision(player, powerUps[i])) {
+            powerSound.currentTime = 0;
+            powerSound.play();
+            activatePower(powerUps[i].type);
+            powerUps.splice(i,1);
+        } else if(powerUps[i].y > canvas.height) {
+            powerUps.splice(i,1);
+        }
+    }
+}
+
+// تفعيل القدرات
+function activatePower(type){
+    if(type === "speed") {
+        player.speed = 10;
+    } else if(type === "shield") {
+        player.invincible = true;
+        player.color = "#fbc02d";
+    }
+    // انتهاء القدرة بعد 5 ثواني
+    setTimeout(()=> {
+        if(type === "speed") player.speed = 5;
+        if(type === "shield") {
+            player.invincible = false;
+            player.color = "#e53935";
+        }
+    }, 5000);
+}
+
+// رسم اللاعب بمبتسم
+function drawPlayer() {
+    ctx.fillStyle = player.color;
+    ctx.fillRect(player.x, player.y, player.width, player.height);
+
+    // وجه مبتسم
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(player.x + 10, player.y + 15, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(player.x + 30, player.y + 15, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(player.x + 20, player.y + 30, 10, 0, Math.PI);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+}
+
+// رسم الجدران
+function drawWalls() {
+    ctx.fillStyle = "#0288d1";
+    for(let wall of walls) {
+        ctx.fillRect(wall.x, wall.y, wall.width, wall.height);
+    }
+}
+
+// رسم القدرات
+function drawPowerUps() {
+    for(let p of powerUps){
+        ctx.fillStyle = (p.type === "speed") ? "#ff6f00" : "#43a047";
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+    }
+}
+
+// رسم اللعبة
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    drawPlayer();
+    drawWalls();
+    drawPowerUps();
+
+    ctx.fillStyle = "#004d40";
+    ctx.font = "20px Arial";
+    ctx.fillText("Score: " + score, 10, 30);
+    ctx.fillText("Level: " + level, 300, 30);
+}
+
+// اللعبة الرئيسية
+function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+
+// زر إعادة المحاولة
+restartBtn.addEventListener("click", () => {
+    gameOver = false;
+    walls = [];
+    powerUps = [];
+    player.x = 180;
+    player.y = 500;
+    player.speed = 5;
+    player.invincible = false;
+    player.color = "#e53935";
+    score = 0;
+    level = 1;
+    wallSpeed = 3;
+    restartBtn.style.display = "none";
+});
+</script>
+</body>
+</html>
+<audio id="bgMusic" loop>
+    <source src="<audio id="bgMusic" loop>
+    <source src="https://archive.org/download/CalmBackgroundMusic/CalmBackgroundMusic.mp3" type="audio/mpeg">
+</audio>
+"
